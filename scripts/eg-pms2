@@ -1,0 +1,319 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+readonly VIDPID="${EG_PMS2_VIDPID:-04b4:fd15}"
+readonly USB_SELECTOR="${EG_PMS2_USB:-}"
+readonly SERIAL_SELECTOR="${EG_PMS2_SERIAL:-}"
+
+usage() {
+  cat <<'EOF'
+Usage:
+  eg-pms2 scan
+  eg-pms2 discover
+  eg-pms2 print-env [device_index|serial|BUS:DEVICE]
+  eg-pms2 status [1|2|3|4|all]
+  eg-pms2 on <1|2|3|4|all>
+  eg-pms2 off <1|2|3|4|all>
+  eg-pms2 toggle <1|2|3|4|all>
+  eg-pms2 test-all [delay_seconds] [rounds]
+  eg-pms2 raw <sispmctl arguments...>
+
+Optional environment variables:
+  EG_PMS2_VIDPID   USB vendor:product filter (default: 04b4:fd15)
+  EG_PMS2_USB      Fixed USB address for sispmctl -U, e.g. 001:002
+  EG_PMS2_SERIAL   Fixed serial for sispmctl -D
+
+If neither EG_PMS2_USB nor EG_PMS2_SERIAL is set, the script auto-detects the
+device by VID:PID and requires that exactly one matching device is present.
+EOF
+}
+
+die() {
+  printf 'error: %s\n' "$*" >&2
+  exit 1
+}
+
+resolve_usb_selector() {
+  local matches
+
+  matches="$(
+    lsusb -d "${VIDPID}" | awk '{gsub(":", "", $4); print $2 ":" $4}'
+  )"
+
+  if [[ -z "${matches}" ]]; then
+    die "no USB device found for ${VIDPID}; mount /dev/bus/usb and forward the device into the container"
+  fi
+
+  local count
+  count="$(printf '%s\n' "${matches}" | sed '/^$/d' | wc -l)"
+
+  if [[ "${count}" -gt 1 ]]; then
+    printf 'matching USB devices:\n%s\n' "${matches}" >&2
+    die "multiple matching devices found; set EG_PMS2_USB=BUS:DEV or EG_PMS2_SERIAL=SERIAL"
+  fi
+
+  printf '%s\n' "${matches}"
+}
+
+build_device_args() {
+  if [[ -n "${SERIAL_SELECTOR}" ]]; then
+    printf '%s\n%s\n' "-D" "${SERIAL_SELECTOR}"
+    return
+  fi
+
+  local selector="${USB_SELECTOR}"
+  if [[ -z "${selector}" ]]; then
+    selector="$(resolve_usb_selector)"
+  fi
+
+  printf '%s\n%s\n' "-U" "${selector}"
+}
+
+run_sispmctl() {
+  local device_args
+  mapfile -t device_args < <(build_device_args)
+  sispmctl "${device_args[@]}" "$@"
+}
+
+scan_devices() {
+  sispmctl -s
+}
+
+parse_scan_records() {
+  awk '
+    /^Gembird #[0-9]+/ {
+      if (have_device) {
+        printf "%s\t%s\t%s\t%s\t%s\n", idx, bus, dev, type, serial
+      }
+
+      line = $0
+      sub(/^Gembird #/, "", line)
+      idx = line
+      bus = ""
+      dev = ""
+      type = ""
+      serial = ""
+      have_device = 1
+      next
+    }
+
+    /^USB information:/ {
+      line = $0
+      sub(/^USB information:[[:space:]]*bus[[:space:]]*/, "", line)
+      split(line, parts, /, device[[:space:]]*/)
+      bus = parts[1]
+      dev = parts[2]
+      next
+    }
+
+    /^device type:/ {
+      line = $0
+      sub(/^device type:[[:space:]]*/, "", line)
+      type = line
+      next
+    }
+
+    /^serial number:/ {
+      line = $0
+      sub(/^serial number:[[:space:]]*/, "", line)
+      serial = line
+      next
+    }
+
+    END {
+      if (have_device) {
+        printf "%s\t%s\t%s\t%s\t%s\n", idx, bus, dev, type, serial
+      }
+    }
+  '
+}
+
+load_scan_records() {
+  mapfile -t SCAN_RECORDS < <(scan_devices | parse_scan_records)
+  [[ "${#SCAN_RECORDS[@]}" -gt 0 ]] || die "no EG-PMS2 devices reported by sispmctl"
+}
+
+find_scan_record() {
+  local selector="${1:-}"
+  local record idx bus dev type serial usb
+
+  load_scan_records
+
+  if [[ -z "${selector}" ]]; then
+    if [[ "${#SCAN_RECORDS[@]}" -ne 1 ]]; then
+      discover_devices >&2
+      die "multiple devices found; pass device index, serial, or BUS:DEVICE to print-env"
+    fi
+
+    printf '%s\n' "${SCAN_RECORDS[0]}"
+    return
+  fi
+
+  for record in "${SCAN_RECORDS[@]}"; do
+    IFS=$'\t' read -r idx bus dev type serial <<< "${record}"
+    usb="${bus}:${dev}"
+
+    if [[ "${selector}" == "${idx}" || "${selector}" == "${serial}" || "${selector}" == "${usb}" ]]; then
+      printf '%s\n' "${record}"
+      return
+    fi
+  done
+
+  die "device not found for selector: ${selector}"
+}
+
+discover_devices() {
+  local record idx bus dev type serial usb
+
+  load_scan_records
+
+  printf 'found %d EG-PMS2 device(s)\n' "${#SCAN_RECORDS[@]}"
+
+  for record in "${SCAN_RECORDS[@]}"; do
+    IFS=$'\t' read -r idx bus dev type serial <<< "${record}"
+    usb="${bus}:${dev}"
+
+    printf '\n'
+    printf 'device index: %s\n' "${idx}"
+    printf 'usb selector: %s\n' "${usb}"
+    printf 'serial: %s\n' "${serial:-<not reported>}"
+    printf 'device type: %s\n' "${type:-<unknown>}"
+    printf 'raw scan command: ./run-eg-pms2.sh scan\n'
+    printf 'env snippet:\n'
+    printf 'EG_PMS2_VIDPID=%s\n' "${VIDPID}"
+
+    if [[ -n "${serial}" ]]; then
+      printf 'EG_PMS2_SERIAL=%s\n' "${serial}"
+    else
+      printf '# EG_PMS2_SERIAL=<not reported>\n'
+    fi
+
+    printf '# Alternative selector if you prefer BUS:DEVICE pinning:\n'
+    printf '# EG_PMS2_USB=%s\n' "${usb}"
+  done
+}
+
+print_env() {
+  local selector="${1:-}"
+  local record idx bus dev type serial usb
+
+  record="$(find_scan_record "${selector}")"
+  IFS=$'\t' read -r idx bus dev type serial <<< "${record}"
+  usb="${bus}:${dev}"
+
+  printf 'EG_PMS2_VIDPID=%s\n' "${VIDPID}"
+
+  if [[ -n "${serial}" ]]; then
+    printf 'EG_PMS2_SERIAL=%s\n' "${serial}"
+  else
+    printf '# EG_PMS2_SERIAL=<not reported>\n'
+  fi
+
+  printf '# Alternative selector if you prefer BUS:DEVICE pinning:\n'
+  printf '# EG_PMS2_USB=%s\n' "${usb}"
+}
+
+validate_delay() {
+  local delay="${1}"
+  [[ "${delay}" =~ ^[0-9]+([.][0-9]+)?$ ]] || die "delay_seconds must be a non-negative number"
+}
+
+validate_rounds() {
+  local rounds="${1}"
+  [[ "${rounds}" =~ ^[1-9][0-9]*$ ]] || die "rounds must be a positive integer"
+}
+
+validate_single_outlet() {
+  local outlet="${1}"
+  [[ "${outlet}" =~ ^[1-4]$ ]] || die "outlet must be one of 1, 2, 3, or 4"
+}
+
+validate_status_target() {
+  local outlet="${1}"
+
+  if [[ "${outlet}" == "all" ]]; then
+    return
+  fi
+
+  validate_single_outlet "${outlet}"
+}
+
+test_all() {
+  local delay="${1:-1}"
+  local rounds="${2:-1}"
+  local round outlet
+
+  validate_delay "${delay}"
+  validate_rounds "${rounds}"
+
+  for ((round = 1; round <= rounds; round++)); do
+    printf 'test round %d/%d\n' "${round}" "${rounds}"
+
+    for outlet in 1 2 3 4; do
+      printf '  outlet %d: toggle\n' "${outlet}"
+      run_sispmctl -t "${outlet}"
+      sleep "${delay}"
+
+      printf '  outlet %d: toggle back\n' "${outlet}"
+      run_sispmctl -t "${outlet}"
+      sleep "${delay}"
+    done
+  done
+
+  printf 'final status:\n'
+  run_sispmctl -g all
+}
+
+command="${1:-help}"
+
+case "${command}" in
+  help|-h|--help)
+    usage
+    ;;
+  scan)
+    scan_devices
+    ;;
+  discover)
+    discover_devices
+    ;;
+  print-env)
+    selector="${2:-}"
+    print_env "${selector}"
+    ;;
+  status)
+    outlet="${2:-all}"
+    validate_status_target "${outlet}"
+    run_sispmctl -g "${outlet}"
+    ;;
+  on)
+    outlet="${2:-}"
+    [[ -n "${outlet}" ]] || die "missing outlet number"
+    validate_single_outlet "${outlet}"
+    run_sispmctl -o "${outlet}"
+    ;;
+  off)
+    outlet="${2:-}"
+    [[ -n "${outlet}" ]] || die "missing outlet number"
+    validate_single_outlet "${outlet}"
+    run_sispmctl -f "${outlet}"
+    ;;
+  toggle)
+    outlet="${2:-}"
+    [[ -n "${outlet}" ]] || die "missing outlet number"
+    validate_single_outlet "${outlet}"
+    run_sispmctl -t "${outlet}"
+    ;;
+  test-all)
+    delay="${2:-1}"
+    rounds="${3:-1}"
+    test_all "${delay}" "${rounds}"
+    ;;
+  raw)
+    shift
+    run_sispmctl "$@"
+    ;;
+  *)
+    usage >&2
+    die "unknown command: ${command}"
+    ;;
+esac

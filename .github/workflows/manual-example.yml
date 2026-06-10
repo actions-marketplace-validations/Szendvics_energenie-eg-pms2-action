@@ -1,0 +1,78 @@
+name: Manual EG-PMS2 Example
+
+on:
+  workflow_dispatch:
+    inputs:
+      operation:
+        description: Action operation to run
+        required: true
+        type: choice
+        default: discover
+        options:
+          - discover
+          - print-env
+          - status
+          - on
+          - off
+          - toggle
+          - test-all
+      outlet:
+        description: Outlet number for status, on, off, or toggle
+        required: false
+        default: all
+        type: string
+      selector:
+        description: Optional selector for print-env. Use device index, serial, or BUS:DEVICE.
+        required: false
+        default: ""
+        type: string
+      serial:
+        description: Optional serial override. Leave empty to use the repository variable EG_PMS2_SERIAL.
+        required: false
+        default: ""
+        type: string
+      usb:
+        description: Optional BUS:DEVICE selector override
+        required: false
+        default: ""
+        type: string
+      delay_seconds:
+        description: Delay for test-all
+        required: false
+        default: "1"
+        type: string
+      rounds:
+        description: Rounds for test-all
+        required: false
+        default: "1"
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  eg-pms2:
+    runs-on: [self-hosted, linux]
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Run EG-PMS2 action
+        id: eg_pms2
+        uses: ./
+        with:
+          operation: ${{ inputs.operation }}
+          outlet: ${{ inputs.outlet }}
+          selector: ${{ inputs.selector }}
+          serial: ${{ inputs.serial || vars.EG_PMS2_SERIAL }}
+          usb: ${{ inputs.usb }}
+          delay_seconds: ${{ inputs.delay_seconds }}
+          rounds: ${{ inputs.rounds }}
+
+      - name: Show action outputs
+        shell: bash
+        env:
+          ACTION_COMMAND: ${{ steps.eg_pms2.outputs.command }}
+          ACTION_STDOUT: ${{ steps.eg_pms2.outputs.stdout }}
+        run: |
+          printf 'command: %s\n' "$ACTION_COMMAND"
+          printf 'stdout:\n%s\n' "$ACTION_STDOUT"

@@ -1,0 +1,62 @@
+name: EG-PMS2 Control
+description: Control a Gembird / Energenie EG-PMS2 USB power strip from a self-hosted Linux runner.
+
+inputs:
+  operation:
+    description: One of scan, discover, print-env, status, on, off, toggle, or test-all.
+    required: false
+    default: status
+  outlet:
+    description: Outlet number 1..4. For status, all is also valid.
+    required: false
+    default: ""
+  delay_seconds:
+    description: Delay between transitions for test-all.
+    required: false
+    default: "1"
+  selector:
+    description: Optional device selector for print-env. Use device index, serial, or BUS:DEVICE.
+    required: false
+    default: ""
+  rounds:
+    description: Number of rounds for test-all.
+    required: false
+    default: "1"
+  serial:
+    description: Optional EG-PMS2 serial selector.
+    required: false
+    default: ""
+  usb:
+    description: Optional bus:device selector, for example 001:002.
+    required: false
+    default: ""
+  vidpid:
+    description: USB vendor:product filter.
+    required: false
+    default: "04b4:fd15"
+
+outputs:
+  command:
+    description: The wrapper command executed by the action.
+    value: ${{ steps.run.outputs.command }}
+  stdout:
+    description: Captured stdout/stderr from the EG-PMS2 command.
+    value: ${{ steps.run.outputs.stdout }}
+
+runs:
+  using: composite
+  steps:
+    - id: run
+      shell: bash
+      env:
+        GITHUB_ACTION_PATH: ${{ github.action_path }}
+        INPUT_OPERATION: ${{ inputs.operation }}
+        INPUT_OUTLET: ${{ inputs.outlet }}
+        INPUT_DELAY_SECONDS: ${{ inputs.delay_seconds }}
+        INPUT_SELECTOR: ${{ inputs.selector }}
+        INPUT_ROUNDS: ${{ inputs.rounds }}
+        INPUT_SERIAL: ${{ inputs.serial }}
+        INPUT_USB: ${{ inputs.usb }}
+        INPUT_VIDPID: ${{ inputs.vidpid }}
+      run: |
+        "${GITHUB_ACTION_PATH}/scripts/github-action-entrypoint.sh"

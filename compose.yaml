@@ -1,0 +1,14 @@
+services:
+  eg-pms2:
+    build:
+      context: .
+    image: eg-pms2:local
+    network_mode: none
+    device_cgroup_rules:
+      - "c 189:* rmw"
+    volumes:
+      - /dev/bus/usb:/dev/bus/usb
+    environment:
+      EG_PMS2_VIDPID: "${EG_PMS2_VIDPID:-04b4:fd15}"
+      EG_PMS2_USB: "${EG_PMS2_USB:-}"
+      EG_PMS2_SERIAL: "${EG_PMS2_SERIAL:-}"
