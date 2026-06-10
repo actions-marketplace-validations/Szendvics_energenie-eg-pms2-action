@@ -116,7 +116,7 @@ jobs:
     runs-on: [self-hosted, linux]
     steps:
       - name: Exercise all outlets
-        uses: your-org/eg-pms2-action@v1
+        uses: Szendvics/energenie-eg-pms2-action@v1
         with:
           operation: test-all
           delay_seconds: "1"
@@ -176,13 +176,13 @@ initial commit, add the remote, push `main`, and create the `v1.0.0` plus `v1`
 tags in one go:
 
 ```bash
-./scripts/publish-repo.sh git@github.com:your-org/eg-pms2-action.git
+./scripts/publish-repo.sh git@github.com:Szendvics/energenie-eg-pms2-action.git
 ```
 
 For a specific version:
 
 ```bash
-./scripts/publish-repo.sh git@github.com:your-org/eg-pms2-action.git v1.1.0
+./scripts/publish-repo.sh git@github.com:Szendvics/energenie-eg-pms2-action.git v1.1.0
 ```
 
 More detail is in `RELEASE.md`.
