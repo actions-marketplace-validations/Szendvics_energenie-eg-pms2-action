@@ -143,11 +143,11 @@ The action also returns:
 ## Sample Workflow
 
 A ready-to-use manual sample workflow is included at
-`.github/workflows/manual-example.yml`.
+`examples/manual-example.yml`.
 
 It is triggered with `workflow_dispatch`, runs on `[self-hosted, linux]`, uses
-the local action via `uses: ./`, and supports `discover`, `print-env`, `status`,
-`on`, `off`, `toggle`, and `test-all`.
+the action, and supports `discover`, `print-env`, `status`, `on`, `off`,
+`toggle`, and `test-all`.
 
 ## Runner Setup
 
@@ -166,8 +166,6 @@ Run the local validation bundle with:
 ```bash
 ./scripts/check.sh
 ```
-
-The same validation is wired into `.github/workflows/validate.yml`.
 
 ## Publishing This As A Separate Action Repository
 
@@ -195,4 +193,5 @@ More detail is in `RELEASE.md`.
 - `scripts/github-action-entrypoint.sh`: action entrypoint
 - `scripts/check.sh`: local validation bundle
 - `scripts/publish-repo.sh`: helper to initialize, commit, tag, and push a standalone repo
+- `examples/manual-example.yml`: sample consumer workflow
 - `.env.example`: template for local selector pinning

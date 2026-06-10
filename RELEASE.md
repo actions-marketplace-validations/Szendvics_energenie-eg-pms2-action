@@ -6,7 +6,7 @@ repository.
 ## Before First Publish
 
 - create an empty GitHub repository, for example `Szendvics/energenie-eg-pms2-action`
-- decide whether the repository should be public or private
+- make the repository public if you want to publish it to GitHub Marketplace
 - choose and add a license if you want to publish it publicly
 - make sure `git user.name` and `git user.email` are configured locally
 

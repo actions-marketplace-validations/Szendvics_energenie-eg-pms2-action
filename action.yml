@@ -1,5 +1,8 @@
 name: EG-PMS2 Control
 description: Control a Gembird / Energenie EG-PMS2 USB power strip from a self-hosted Linux runner.
+branding:
+  icon: zap
+  color: orange
 
 inputs:
   operation:
