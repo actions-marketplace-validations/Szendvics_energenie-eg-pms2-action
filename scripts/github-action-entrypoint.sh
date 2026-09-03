@@ -68,8 +68,9 @@ command_string="${command_string% }"
 
 printf 'running: %s\n' "${command_string}"
 
-if ! output="$("${command[@]}" 2>&1)"; then
-  status=$?
+status=0
+output="$("${command[@]}" 2>&1)" || status=$?
+if [[ "${status}" -ne 0 ]]; then
   printf '%s\n' "${output}" >&2
 
   if [[ -n "${GITHUB_OUTPUT:-}" ]]; then
